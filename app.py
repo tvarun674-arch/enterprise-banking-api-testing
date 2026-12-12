@@ -1,6 +1,19 @@
 from flask import Flask, request, jsonify, Response
 import sqlite3, os, xml.etree.ElementTree as ET
+from lxml import etree
+from pathlib import Path
+import hmac
 app=Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"]=65536
+SCHEMA=etree.XMLSchema(etree.parse(str(Path(__file__).with_name("bank.xsd"))))
+@app.before_request
+def authenticate():
+    if request.path in ("/health","/bank.wsdl"): return
+    expected=os.getenv("BANK_API_TOKEN","")
+    supplied=request.headers.get("Authorization","")
+    if not expected or not hmac.compare_digest(supplied.encode(),("Bearer "+expected).encode()):
+        return {"error":"unauthorized"},401
+
 DB=os.getenv("BANK_DB","bank.db")
 def connect():
     c=sqlite3.connect(DB, timeout=10)
@@ -46,11 +59,14 @@ def wsdl(): return Response(open("bank.wsdl").read(),mimetype="text/xml")
 @app.post("/soap")
 def soap():
     try:
-        root=ET.fromstring(request.data)
+        root=etree.fromstring(request.data,parser=etree.XMLParser(resolve_entities=False,no_network=True))
+        if root.getroottree().docinfo.doctype: raise ValueError()
+        body=root.find("{"+NS+"}Body")
+        if body is None or len(body)!=1 or not SCHEMA.validate(body[0]): raise ValueError()
         if root.tag!="{"+NS+"}Envelope": raise ValueError()
         op=root.find("./{"+NS+"}Body/{"+BANK+"}GetBalance/{"+BANK+"}id")
         if op is None or not op.text: raise ValueError()
-    except (ET.ParseError,ValueError): return envelope("","Invalid SOAP request",500)
+    except (etree.XMLSyntaxError,ValueError): return envelope("","Invalid SOAP request",500)
     with connect() as c: row=c.execute("SELECT balance FROM accounts WHERE id=?",(op.text,)).fetchone()
     return envelope("GetBalanceResponse",row[0]) if row else envelope("","Account not found",500)
 if __name__=="__main__": app.run(host="0.0.0.0",port=8000)
