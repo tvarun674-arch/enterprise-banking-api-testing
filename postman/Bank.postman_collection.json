@@ -11,6 +11,26 @@
   ],
   "item": [
     {
+      "name": "Unauthorized",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/accounts/A",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Unauthorized\",()=>pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Balance",
       "request": {
         "method": "GET",
@@ -154,5 +174,15 @@
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  }
 }
