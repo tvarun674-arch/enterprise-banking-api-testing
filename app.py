@@ -8,7 +8,7 @@ app.config["MAX_CONTENT_LENGTH"]=65536
 SCHEMA=etree.XMLSchema(etree.parse(str(Path(__file__).with_name("bank.xsd"))))
 @app.before_request
 def authenticate():
-    if request.path in ("/health","/bank.wsdl"): return
+    if request.path in ("/health","/bank.wsdl","/demo/accounts/A","/demo/accounts/B"): return
     expected=os.getenv("BANK_API_TOKEN","")
     supplied=request.headers.get("Authorization","")
     if not expected or not hmac.compare_digest(supplied.encode(),("Bearer "+expected).encode()):
@@ -24,6 +24,19 @@ def connect():
     return c
 @app.get("/health")
 def health(): return {"status":"ok"}
+@app.get("/demo/accounts/<id>")
+def demo_account(id):
+    if id not in ("A","B"): return {"error":"not found"},404
+    return account(id)
+
+@app.after_request
+def demo_cors(response):
+    if request.path.startswith("/demo/"):
+        response.headers["Access-Control-Allow-Origin"]="https://varun-virtusa-qa-portfolio.vercel.app"
+        response.headers["Vary"]="Origin"
+        response.headers["Cache-Control"]="no-store"
+    return response
+
 @app.get("/accounts/<id>")
 def account(id):
     with connect() as c: row=c.execute("SELECT balance FROM accounts WHERE id=?",(id,)).fetchone()
