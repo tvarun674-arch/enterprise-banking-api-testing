@@ -15,9 +15,9 @@ jobs:
       - run: pytest --junitxml=pytest.xml
       - run: npm install -g newman
       - run: |
-          python app.py > server.log 2>&1 &
+          BANK_API_TOKEN=ci-test-only python app.py > server.log 2>&1 &
           for i in {1..30}; do curl -fsS http://localhost:8000/health && break; sleep 1; done
-          newman run postman/Bank.postman_collection.json -r cli,junit --reporter-junit-export newman.xml
+          newman run postman/Bank.postman_collection.json --env-var token=ci-test-only -r cli,junit --reporter-junit-export newman.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
