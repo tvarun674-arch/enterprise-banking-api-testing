@@ -1,0 +1,28 @@
+name: Banking QA
+on: [push, workflow_dispatch]
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: pytest --junitxml=pytest.xml
+      - run: npm install -g newman
+      - run: |
+          python app.py > server.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://localhost:8000/health && break; sleep 1; done
+          newman run postman/Bank.postman_collection.json -r cli,junit --reporter-junit-export newman.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-results
+          path: |
+            pytest.xml
+            newman.xml
+            server.log
