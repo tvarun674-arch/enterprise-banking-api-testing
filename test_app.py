@@ -3,7 +3,10 @@ import app
 @pytest.fixture
 def client(tmp_path,monkeypatch):
     monkeypatch.setattr(app,"DB",str(tmp_path/"bank.db"))
-    return app.app.test_client()
+    monkeypatch.setenv("BANK_API_TOKEN","test-only")
+    c=app.app.test_client()
+    c.environ_base["HTTP_AUTHORIZATION"]="Bearer test-only"
+    return c
 def test_transfer(client):
     d=dict(id="T",src="A",dst="B",amount=100)
     assert client.post("/transfers",json=d).status_code==201
@@ -24,3 +27,15 @@ def test_soap(client,id,status):
     assert (b"10000" if status==200 else b"Fault") in r.data
 def test_malformed(client):
     assert client.post("/soap",data="<bad").status_code==500
+
+@pytest.mark.parametrize("token",["","Bearer wrong","Basic test-only"])
+def test_auth(client,token):
+    assert client.get("/accounts/A",headers={"Authorization":token}).status_code==401
+@pytest.mark.parametrize("payload",["", "<b:id/>", "<b:id>A</b:id><b:id>B</b:id>", "<b:other>A</b:other>", "<b:id>"+("X"*65)+"</b:id>"])
+def test_schema(client,payload):
+    xml=f'<s:Envelope xmlns:s="{app.NS}" xmlns:b="urn:bank"><s:Body><b:GetBalance>{payload}</b:GetBalance></s:Body></s:Envelope>'
+    assert client.post("/soap",data=xml).status_code==500
+@pytest.mark.parametrize("src,dst",[("A","A"),("Z","B"),("A","Z"),("","B")])
+def test_accounts(client,src,dst):
+    assert client.post("/transfers",json=dict(id="T",src=src,dst=dst,amount=1)).status_code in (400,404)
+    assert client.get("/accounts/A").json["balance"]==10000
